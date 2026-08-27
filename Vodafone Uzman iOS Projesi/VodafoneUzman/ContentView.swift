@@ -4,60 +4,124 @@ import WebKit
 struct ContentView: View {
     var body: some View {
         VodafoneWebView()
-            .ignoresSafeArea(.container, edges: .bottom)
+            .ignoresSafeArea()
     }
 }
 
 struct VodafoneWebView: UIViewRepresentable {
-    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator()
+    }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.websiteDataStore = .default()
-        config.preferences.javaScriptCanOpenWindowsAutomatically = true
 
         let webView = WKWebView(frame: .zero, configuration: config)
+
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
+
         webView.isOpaque = false
         webView.backgroundColor = .black
         webView.scrollView.backgroundColor = .black
-        webView.scrollView.contentInsetAdjustmentBehavior = .never
-        webView.allowsBackForwardNavigationGestures = true
 
-        if let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "Resources") {
-            let readAccess = url.deletingLastPathComponent()
-            webView.loadFileURL(url, allowingReadAccessTo: readAccess)
+        var htmlURL: URL?
+
+        // Önce Resources klasöründe ara
+        htmlURL = Bundle.main.url(
+            forResource: "index",
+            withExtension: "html",
+            subdirectory: "Resources"
+        )
+
+        // Bulamazsa uygulamanın ana bundle'ında ara
+        if htmlURL == nil {
+            htmlURL = Bundle.main.url(
+                forResource: "index",
+                withExtension: "html"
+            )
         }
+
+        if let url = htmlURL {
+
+            let accessURL = Bundle.main.bundleURL
+
+            webView.loadFileURL(
+                url,
+                allowingReadAccessTo: accessURL
+            )
+
+        } else {
+
+            let errorHTML = """
+            <html>
+            <body style="
+                background:#111;
+                color:white;
+                font-family:-apple-system;
+                display:flex;
+                align-items:center;
+                justify-content:center;
+                height:100vh;
+                text-align:center;
+            ">
+                <div>
+                    <h2>Vodafone Uzman</h2>
+                    <p>index.html bulunamadı.</p>
+                </div>
+            </body>
+            </html>
+            """
+
+            webView.loadHTMLString(errorHTML, baseURL: nil)
+        }
+
         return webView
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
-        func webView(_ webView: WKWebView,
-                     decidePolicyFor navigationAction: WKNavigationAction,
-                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-            if let url = navigationAction.request.url,
-               let scheme = url.scheme?.lowercased(),
-               !["file", "about", "data", "blob"].contains(scheme) {
-                UIApplication.shared.open(url)
-                decisionHandler(.cancel)
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        ) {
+
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.allow)
                 return
             }
-            decisionHandler(.allow)
+
+            let scheme = url.scheme?.lowercased() ?? ""
+
+            if ["file", "about", "data", "blob"].contains(scheme) {
+                decisionHandler(.allow)
+                return
+            }
+
+            UIApplication.shared.open(url)
+            decisionHandler(.cancel)
         }
 
-        func webView(_ webView: WKWebView,
-                     createWebViewWith configuration: WKWebViewConfiguration,
-                     for navigationAction: WKNavigationAction,
-                     windowFeatures: WKWindowFeatures) -> WKWebView? {
-            if navigationAction.targetFrame == nil,
-               let url = navigationAction.request.url {
-                webView.load(URLRequest(url: url))
-            }
-            return nil
+        func webView(
+            _ webView: WKWebView,
+            didFail navigation: WKNavigation!,
+            withError error: Error
+        ) {
+            print("WebView error:", error.localizedDescription)
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            didFailProvisionalNavigation navigation: WKNavigation!,
+            withError error: Error
+        ) {
+            print("WebView provisional error:", error.localizedDescription)
         }
     }
 }
