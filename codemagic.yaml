@@ -12,6 +12,8 @@ workflows:
         script: |
           cd "$CM_BUILD_DIR/Vodafone Uzman iOS Projesi"
 
+          rm -rf build Payload VodafoneUzman-unsigned.ipa
+
           xcodebuild \
             -project VodafoneUzman.xcodeproj \
             -scheme VodafoneUzman \
@@ -22,19 +24,38 @@ workflows:
             CODE_SIGNING_REQUIRED=NO \
             clean build
 
-      - name: Create unsigned IPA
+      - name: Create AltStore compatible IPA
         script: |
           cd "$CM_BUILD_DIR/Vodafone Uzman iOS Projesi"
 
-          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" -print -quit)
+          APP_PATH=$(find build/Build/Products/Release-iphoneos \
+            -maxdepth 1 \
+            -type d \
+            -name "*.app" \
+            -print \
+            -quit)
 
-          echo "APP bulundu: $APP_PATH"
+          echo "Bulunan uygulama: $APP_PATH"
+
+          if [ -z "$APP_PATH" ]; then
+            echo "HATA: .app bulunamadi"
+            exit 1
+          fi
 
           rm -rf Payload
-          mkdir Payload
+          mkdir -p Payload
           cp -R "$APP_PATH" Payload/
 
-          zip -r VodafoneUzman-unsigned.ipa Payload
+          /usr/bin/ditto \
+            -c \
+            -k \
+            --sequesterRsrc \
+            --keepParent \
+            Payload \
+            VodafoneUzman-unsigned.ipa
+
+          echo "IPA kontrol:"
+          unzip -l VodafoneUzman-unsigned.ipa | head -50
 
     artifacts:
       - 'Vodafone Uzman iOS Projesi/VodafoneUzman-unsigned.ipa'
